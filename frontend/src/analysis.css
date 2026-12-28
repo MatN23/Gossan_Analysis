@@ -1,0 +1,31 @@
+:root{--bg:#e9ecea;--panel:#f8f9f8;--ink:#17201d;--dim:#5d6a65;--line:#c5ccc8;--accent:#0b6b5d;color-scheme:light}
+:root[data-theme=dark]{--bg:#171b1a;--panel:#202624;--ink:#e3e8e6;--dim:#94a29c;--line:#343d3a;--accent:#4fc3ad;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+header{padding:8px 16px;border-bottom:1px solid var(--line)}
+#status{flex:1;color:var(--dim);margin-left:12px}
+a{color:var(--accent)}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px 9px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent)}
+main{display:grid;grid-template-columns:18px auto minmax(300px,460px);gap:12px;padding:12px;justify-content:center}
+#left,aside{display:flex;flex-direction:column;gap:8px;min-width:0}
+#board,#graph{width:min(calc(100vh - 230px),calc(100vw - 390px),760px);min-width:320px}
+#board{aspect-ratio:1}
+#bar{width:18px;height:min(calc(100vh - 230px),calc(100vw - 390px),760px);min-height:320px;background:#222;border:1px solid var(--line);display:flex;flex-direction:column-reverse}
+#bar i{display:block;height:50%;background:#f4f4f0;transition:height .25s}
+#bar.flip{flex-direction:column}
+#graph{height:100px;background:var(--panel);border:1px solid var(--line);cursor:pointer}
+aside section{background:var(--panel);border:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:6px}
+#score{font-size:28px;font-weight:600}
+#stats{color:var(--dim)}
+#pv{margin:0;min-height:3em}
+#moves{flex:1;min-height:160px;max-height:40vh;overflow:auto;background:var(--panel);border:1px solid var(--line);padding:8px}
+#moves button{border:0;background:none;padding:1px 4px}
+#moves button.on{background:var(--accent);color:var(--panel)}
+#moves img{vertical-align:-4px;margin-left:2px}
+#moves .var{color:var(--dim)}
+textarea,#fen{width:100%}
+@media(max-width:800px){main{grid-template-columns:18px 1fr}aside{grid-column:1/-1}#board,#graph{width:100%;min-width:0}#bar{height:calc(100vw - 60px);min-height:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

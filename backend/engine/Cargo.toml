@@ -1,0 +1,62 @@
+[package]
+name = "chess_engine"
+version = "6.0.0"
+edition = "2021"
+
+[lib]
+name = "chess_engine"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "chess_uci"
+path = "src/main.rs"
+
+[[bin]]
+name = "lichess_bot"
+path = "src/lichess_main.rs"
+
+[[bin]]
+name = "sf_match"
+path = "src/sf_match.rs"
+
+[[bin]]
+name = "elo_bench"
+path = "src/elo_bench.rs"
+
+[[bin]]
+name = "adaptive_bench"
+path = "src/adaptive_bench.rs"
+
+[[bin]]
+name = "blunder_scan"
+path = "src/blunder_scan.rs"
+
+[dependencies]
+smallvec = "1.11"
+rand = "0.8"
+rayon = "1.10"
+parking_lot = "0.12"
+lazy_static = "1.5"
+crossbeam = "0.8"
+memmap2 = "0.9"
+byteorder = "1.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = "2.12"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+[[bin]]
+name = "nnue_datagen"
+path = "src/nnue_datagen.rs"
+
+[[bin]]
+name = "nnue_train"
+path = "src/nnue_train.rs"

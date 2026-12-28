@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gossan analysis</title><link rel="icon" href="/favicon.ico">
+</head>
+<body>
+<header><strong>Gossan analysis</strong><span id="status" role="status"></span><a href="/play.html">Play</a><button id="theme">Light / dark</button></header>
+<main>
+  <div id="bar" title="Evaluation"><i></i></div>
+  <section id="left">
+    <div id="board"></div>
+    <div class="row">
+      <button data-go="start" title="Home">Start</button><button data-go="prev" title="Left arrow">Back</button>
+      <button data-go="next" title="Right arrow">Forward</button><button data-go="end" title="End">End</button>
+      <button id="flip" title="F">Flip board</button>
+      <select id="promo" title="Promotion piece"><option value="q">Promote: queen</option><option value="r">rook</option><option value="b">bishop</option><option value="n">knight</option></select>
+    </div>
+    <svg id="graph" viewBox="0 0 600 100" preserveAspectRatio="none" aria-label="Evaluation by move"></svg>
+  </section>
+  <aside>
+    <section>
+      <div id="score">0.00</div>
+      <div id="stats"></div>
+      <p id="pv"></p>
+      <div class="row">
+        <button id="toggle" title="Space">Stop analysis</button>
+        <select id="limit">
+          <option value="">No limit</option><option value="depth=12">Depth 12</option><option value="depth=18">Depth 18</option><option value="depth=24">Depth 24</option>
+          <option value="movetime=1000">1 second</option><option value="movetime=10000">10 seconds</option>
+        </select>
+        <button id="game">Analyze game</button>
+      </div>
+    </section>
+    <div id="moves"></div>
+    <section>
+      <input id="fen" spellcheck="false" aria-label="FEN">
+      <div class="row"><button id="load">Load FEN</button><button id="copy">Copy FEN</button></div>
+      <textarea id="pgn" rows="4" placeholder="Paste a PGN here" aria-label="PGN"></textarea>
+      <div class="row"><button id="import">Import PGN</button><button id="export">Export PGN</button><input id="file" type="file" accept=".pgn"></div>
+    </section>
+  </aside>
+</main>
+<script type="module" src="/src/analysis.ts"></script>
+</body>
+</html>
