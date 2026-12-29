@@ -9,8 +9,8 @@ import "./analysis.css";
 const API = "http://127.0.0.1:8787/api/analyze";
 /** Evaluation from White's side. Mates map to +/-10000 for the bar and graph. */
 type Score = { cp: number; text: string; best?: string; brilliant?: string };
-type Node = { fen: string; uci: string; san: string; parent?: Node; kids: Node[]; score?: Score; label?: Label; shallow?: string; book?: boolean };
-type Label = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "forced" | "tricky" | "inaccuracy" | "mistake" | "blunder" | "miss";
+type Node = { fen: string; uci: string; san: string; parent?: Node; kids: Node[]; score?: Score; label?: Label; book?: boolean; only?: boolean; reviewed?: boolean };
+type Label = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "forced" | "inaccuracy" | "mistake" | "blunder" | "miss";
 const badge = (label: Label) => `${import.meta.env.BASE_URL}badges/${label}.svg`;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,6 +64,15 @@ function show(n: Node) {
   analyze();
 }
 
+/** Badges a move during ordinary browsing, once both positions around it are evaluated. */
+function labelLive(n: Node) {
+  if (reviewing || n.reviewed || !n.parent?.score || !n.score) return;
+  const label = classify(n);
+  if (label === n.label) return;
+  n.label = label;
+  drawMoves();
+}
+
 /** Score of a finished position, which needs no search. */
 function terminal(fen: string): Score | undefined {
   const c = new Chess(fen);
@@ -77,7 +86,8 @@ function search(n: Node, limit: string, done?: () => void) {
   const end = terminal(n.fen);
   if (end) {
     n.score = end;
-    if (n === current) drawScore(end);
+    labelLive(n);
+    if (n === current) { drawScore(end); drawShapes(); }
     drawGraph();
     $("status").textContent = "Game over in this position";
     if (done) setTimeout(done);
@@ -99,6 +109,7 @@ function search(n: Node, limit: string, done?: () => void) {
         ? { cp: Math.sign(white) * 10000, text: `${white < 0 ? "-" : ""}M${Math.abs(white)}`, best: pv[0] }
         : { cp: white, text: (white > 0 ? "+" : "") + (white / 100).toFixed(2), best: pv[0] };
       if (n !== current) return;
+      if (Number(value("depth")) >= 10) labelLive(n);
       drawScore(n.score);
       $("stats").textContent = `Depth ${value("depth")}, ${Number(value("nodes")).toLocaleString()} nodes, ${Number(value("nps") ?? 0).toLocaleString()} nodes/s`;
       const chess = new Chess(n.fen);
@@ -138,31 +149,66 @@ function drawShapes(best?: string) {
 function probe(n: Node, extra: Record<string, string>) {
   source?.close();
   const moves = path(n).slice(1).map(x => x.uci).join(" ");
-  return new Promise<{ best: string; book: boolean }>(resolve => {
+  return new Promise<{ best: string; book: boolean; cp: number }>(resolve => {
     const es = (source = new EventSource(`${API}?${new URLSearchParams({ fen: root.fen, moves, ...extra })}`));
-    let book = false;
+    let book = false, cp = 0;
     es.onmessage = ({ data }: MessageEvent<string>) => {
       if (data === "info string Opening book hit") book = true;
-      if (data.startsWith("bestmove")) { es.close(); resolve({ best: data.split(" ")[1], book }); }
+      const score = data.match(/^info depth .* score (cp|mate) (-?\d+)/);
+      if (score) cp = score[1] === "cp" ? Number(score[2]) : Math.sign(Number(score[2])) * 10000;
+      if (data.startsWith("bestmove")) { es.close(); resolve({ best: data.split(" ")[1], book, cp }); }
     };
     es.onerror = () => { es.close(); reviewing = false; $("status").textContent = "Review stopped: lost the backend"; };
   });
 }
 
+/**
+ * Great, for the engine's best move: it changes the likely outcome, or every alternative
+ * gives up at least 20 points of winning chance. Recaptures and obvious captures do not count.
+ */
+async function isGreat(n: Node, played: Node) {
+  const moves = new Chess(n.fen).moves({ verbose: true });
+  if (moves.length < 2 || (n.san.includes("x") && played.uci.slice(2, 4) === n.uci.slice(2, 4))) return false;
+  // Taking an undefended piece, or one worth more than the capturer, is easy to see.
+  const after = new Chess(n.fen);
+  const m = after.move(played.san);
+  const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+  if (m.captured && (worth[m.captured] > worth[m.piece] || !after.isAttacked(m.to, after.turn()))) return false;
+  // Critical to the outcome: losing became equal, or equal became winning, since before the opponent's move.
+  if (n.parent?.score && n.score) {
+    const sign = n.fen.split(" ")[1] === "w" ? 1 : -1;
+    const band = (cp: number) => { const w = winChance(sign * cp); return w < 0.35 ? 0 : w <= 0.65 ? 1 : 2; };
+    if (band(n.score.cp) > band(n.parent.score.cp)) return true;
+  }
+  /** The mover's winning chance after a move. */
+  const value = async (uci: string) => {
+    const child = add({ ...n, kids: [], parent: n.parent }, uci)!;
+    child.parent = n;
+    const end = terminal(child.fen);
+    if (end) return end.cp === 0 ? 0.5 : 1;
+    return 1 - winChance((await probe(child, { depth: "10" })).cp);
+  };
+  const needed = (await value(played.uci)) - 0.2;
+  for (const m of moves) {
+    const uci = m.from + m.to + (m.promotion ?? "");
+    if (!reviewing || (uci !== played.uci && (await value(uci)) > needed)) return false;
+  }
+  return true;
+}
+
 /** Searches each main-line position in turn: the chosen limit, or 1 s if unlimited. */
 function analyzeGame() {
   const line = mainLine();
-  for (const n of line) { n.label = undefined; n.score = undefined; n.book = false; }
+  for (const n of line) { n.label = undefined; n.score = undefined; n.book = n.only = n.reviewed = false; }
   show(root);
   source?.close();
   reviewing = true;
   const step = async (i: number) => {
     if (!reviewing) return;
-    if (i === line.length) { for (const n of line.slice(1)) n.label = classify(n); reviewing = false; show(root); $("status").textContent = "Game analysis complete"; return; }
+    if (i === line.length) { for (const n of line.slice(1)) { n.label = classify(n); n.reviewed = true; } reviewing = false; show(root); $("status").textContent = "Game analysis complete"; return; }
     $("status").textContent = `Analyzing game: position ${i + 1} of ${line.length}`;
     const n = line[i], played = line[i + 1];
     if (played && !terminal(n.fen)) {
-      n.shallow = (await probe(n, { depth: "6" })).best;
       // The book picks one of its moves at random, so ask a few times.
       for (let k = 0; k < 8 && reviewing && Number(n.fen.split(" ")[5]) <= 15; k++) {
         const hit = await probe(n, { movetime: "50", book: "true" });
@@ -171,7 +217,12 @@ function analyzeGame() {
       }
       if (!reviewing) return;
     }
-    search(n, $<HTMLSelectElement>("limit").value || "movetime=1000", () => { drawMoves(); step(i + 1); });
+    search(n, $<HTMLSelectElement>("limit").value || "movetime=1000", async () => {
+      if (played && n.score?.best === played.uci) played.only = await isGreat(n, played);
+      if (!reviewing) return;
+      drawMoves();
+      step(i + 1);
+    });
   };
   step(0);
 }
@@ -187,8 +238,7 @@ function classify(n: Node): Label | undefined {
   const had = winChance(sign * before.cp), has = winChance(sign * after.cp);
   if (before.best === n.uci) {
     if (before.brilliant === n.uci) return "brilliant";
-    if (parent.label === "mistake" || parent.label === "blunder" || parent.label === "miss") return "great";
-    return parent.shallow !== n.uci ? "tricky" : "best";
+    return n.only ? "great" : "best";
   }
   const loss = had - has;
   if (loss >= 0.1 && had >= 0.8 && has > 0.35 && has < 0.65) return "miss";
